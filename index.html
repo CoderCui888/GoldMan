@@ -109,6 +109,19 @@
     box-shadow: 0 0 9px rgba(255, 197, 84, .65);
     transition: width .35s cubic-bezier(.2,.8,.2,1);
   }
+  .score-stat { transition: border-color .25s ease, background .25s ease, box-shadow .25s ease; }
+  .score-stat.goal-met {
+    border-color: rgba(94, 234, 212, .55);
+    background: linear-gradient(155deg, rgba(23, 67, 63, .82), rgba(14, 36, 38, .86));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.075), 0 0 24px rgba(61, 222, 193, .13);
+  }
+  .score-stat.goal-met .stat-label { color: #9cebdc; }
+  .score-stat.goal-met .score-row strong { color: #c9fff4; text-shadow: 0 0 18px rgba(94, 234, 212, .35); }
+  .score-stat.goal-met .score-row .target { color: #a8d6cc; }
+  .score-stat.goal-met .progress-fill {
+    background: linear-gradient(90deg, #1fc9aa, #9df5dc);
+    box-shadow: 0 0 10px rgba(94, 234, 212, .7);
+  }
   .time-stat { min-width: 112px; }
   .time-stat .stat-value { display: flex; align-items: center; gap: 7px; }
   .time-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px rgba(94,234,212,.7); }
@@ -412,10 +425,10 @@
     <div class="hud" aria-label="游戏状态">
       <div class="stat level-stat">
         <span class="stat-label">当前矿洞</span>
-        <span class="stat-value"><span id="levelNo">01</span><small>/ 03</small></span>
+        <span class="stat-value"><span id="levelNo">01</span><small>/ <span id="levelTotal">10</span></small></span>
       </div>
-      <div class="stat score-stat">
-        <span class="stat-label">本关得分 / 目标</span>
+      <div class="stat score-stat" id="scoreCard">
+        <span class="stat-label" id="scoreLabel">本关得分 / 目标</span>
         <div class="score-row"><strong id="scoreValue">0</strong><span class="target">/ <span id="targetValue">650</span></span></div>
         <div class="progress" aria-hidden="true"><i class="progress-fill" id="progressFill"></i></div>
       </div>
@@ -537,6 +550,95 @@
         ['goldMedium', 710, 565], ['goldLarge', 1020, 520], ['diamond', 630, 625],
         ['goldSmall', 600, 430], ['rock', 830, 585]
       ]
+    },
+    {
+      name: '水晶回廊', target: 2500, time: 55, swingSpeed: 2.16,
+      items: [
+        ['goldSmall', 190, 320], ['goldSmall', 1090, 320], ['diamond', 360, 330],
+        ['bag', 520, 300], ['rock', 710, 330], ['diamond', 860, 360],
+        ['goldMedium', 260, 465], ['rock', 450, 420], ['goldMedium', 610, 470],
+        ['diamond', 760, 490], ['bag', 1000, 430], ['rock', 1040, 500],
+        ['goldLarge', 320, 580], ['rock', 500, 570], ['goldSmall', 680, 610],
+        ['diamond', 900, 580], ['goldLarge', 760, 660]
+      ]
+    },
+    {
+      name: '熔金裂谷', target: 3100, time: 60, swingSpeed: 2.24,
+      items: [
+        ['goldSmall', 190, 325], ['goldMedium', 340, 345], ['bag', 510, 300],
+        ['rock', 690, 345], ['goldMedium', 870, 335], ['goldSmall', 1070, 320],
+        ['diamond', 250, 455], ['rock', 405, 465], ['goldLarge', 565, 500],
+        ['goldSmall', 715, 435], ['bag', 850, 465], ['diamond', 1000, 440],
+        ['rock', 1090, 435], ['goldMedium', 290, 590], ['rock', 450, 585],
+        ['diamond', 600, 605], ['rock', 755, 590], ['goldLarge', 895, 585],
+        ['goldMedium', 1050, 555]
+      ]
+    },
+    {
+      name: '琥珀迷踪', target: 3600, time: 60, swingSpeed: 2.34,
+      items: [
+        ['goldSmall', 185, 325], ['bag', 345, 300], ['rock', 500, 345],
+        ['diamond', 650, 310], ['rock', 810, 345], ['bag', 965, 305],
+        ['goldSmall', 1095, 325], ['diamond', 250, 455], ['rock', 390, 465],
+        ['goldLarge', 545, 475], ['goldMedium', 700, 465], ['bag', 855, 455],
+        ['rock', 1000, 425], ['diamond', 1085, 485], ['goldMedium', 320, 585],
+        ['rock', 480, 590], ['diamond', 615, 600], ['rock', 765, 590],
+        ['goldLarge', 900, 610], ['bag', 985, 580]
+      ]
+    },
+    {
+      name: '星辉矿层', target: 4200, time: 65, swingSpeed: 2.44,
+      items: [
+        ['diamond', 210, 330], ['goldSmall', 370, 305], ['rock', 520, 335],
+        ['goldSmall', 660, 300], ['bag', 810, 310], ['rock', 960, 340],
+        ['diamond', 1080, 330], ['bag', 185, 455], ['goldMedium', 340, 440],
+        ['diamond', 610, 430], ['goldLarge', 760, 470], ['bag', 910, 455],
+        ['rock', 1030, 445], ['goldSmall', 290, 545], ['rock', 410, 560],
+        ['goldLarge', 540, 575], ['diamond', 690, 560], ['rock', 825, 565],
+        ['goldMedium', 950, 565], ['diamond', 1040, 555], ['goldSmall', 400, 645],
+        ['goldSmall', 760, 655]
+      ]
+    },
+    {
+      name: '龙脉宝库', target: 5000, time: 65, swingSpeed: 2.54,
+      items: [
+        ['goldSmall', 190, 322], ['diamond', 330, 305], ['rock', 490, 340],
+        ['bag', 620, 300], ['rock', 765, 335], ['diamond', 910, 300],
+        ['bag', 1060, 325], ['bag', 180, 445], ['goldMedium', 300, 435],
+        ['diamond', 435, 405], ['goldLarge', 575, 430], ['goldSmall', 735, 415],
+        ['diamond', 895, 420], ['rock', 1035, 410], ['goldMedium', 260, 555],
+        ['rock', 390, 515], ['goldLarge', 520, 570], ['diamond', 665, 545],
+        ['goldMedium', 800, 520], ['rock', 940, 550], ['goldLarge', 1070, 545],
+        ['goldSmall', 455, 650], ['diamond', 740, 640], ['goldLarge', 880, 635]
+      ]
+    },
+    {
+      name: '地心迷宫', target: 5400, time: 70, swingSpeed: 2.62,
+      items: [
+        ['goldSmall', 180, 330], ['rock', 320, 345], ['diamond', 460, 305],
+        ['rock', 600, 345], ['bag', 735, 300], ['rock', 870, 340],
+        ['diamond', 1000, 305], ['goldSmall', 1100, 325], ['diamond', 250, 440],
+        ['bag', 390, 450], ['goldMedium', 520, 430], ['goldSmall', 655, 445],
+        ['diamond', 790, 455], ['rock', 940, 465], ['bag', 1070, 450],
+        ['goldMedium', 230, 550], ['goldSmall', 350, 565], ['rock', 470, 545],
+        ['diamond', 610, 560], ['goldLarge', 745, 555], ['rock', 885, 570],
+        ['diamond', 1015, 555], ['goldSmall', 310, 625], ['diamond', 520, 645],
+        ['goldMedium', 675, 635], ['rock', 830, 650], ['bag', 960, 635]
+      ]
+    },
+    {
+      name: '黄金王座', target: 6600, time: 75, swingSpeed: 2.72,
+      items: [
+        ['goldSmall', 180, 325], ['bag', 320, 300], ['diamond', 460, 315],
+        ['goldMedium', 600, 335], ['rock', 745, 340], ['diamond', 890, 305],
+        ['bag', 1030, 300], ['goldSmall', 1100, 340], ['diamond', 230, 430],
+        ['goldLarge', 380, 430], ['rock', 540, 410], ['goldMedium', 690, 420],
+        ['diamond', 840, 405], ['rock', 990, 420], ['goldLarge', 1085, 470],
+        ['bag', 220, 540], ['goldSmall', 310, 540], ['diamond', 450, 550],
+        ['goldLarge', 605, 565], ['rock', 760, 550], ['diamond', 900, 555],
+        ['goldMedium', 1030, 560], ['goldMedium', 380, 645], ['goldSmall', 530, 650],
+        ['goldLarge', 720, 650], ['diamond', 840, 650], ['bag', 950, 640]
+      ]
     }
   ];
 
@@ -650,6 +752,12 @@
       const notes = kind === 'goldSmall' ? [659, 988] : kind === 'goldMedium' ? [523, 659, 880] : [392, 523, 659, 880];
       notes.forEach((f, i) => this.tone(f, i * 0.075, 0.2, 'triangle', 0.062));
     },
+    goal() {
+      [659, 880, 1319].forEach((f, i) => this.tone(f, 0.2 + i * 0.085, 0.24, 'sine', 0.045));
+    },
+    refill() {
+      [784, 1047, 1319, 1568].forEach((f, i) => this.tone(f, 0.16 + i * 0.065, 0.2, 'sine', 0.034));
+    },
     tick() { this.tone(980, 0, 0.045, 'sine', 0.026); },
     timeUp() {
       this.tone(260, 0, 0.32, 'sawtooth', 0.05, 190);
@@ -674,7 +782,10 @@
   const targetEl = $('targetValue');
   const timeEl = $('timeValue');
   const timeCard = $('timeCard');
+  const scoreCard = $('scoreCard');
+  const scoreLabel = $('scoreLabel');
   const levelNoEl = $('levelNo');
+  const levelTotalEl = $('levelTotal');
   const progressEl = $('progressFill');
   const pauseBtn = $('pauseBtn');
   const shootBtn = $('shootBtn');
@@ -699,7 +810,7 @@
   let items = [];
   let particles = [];
   let floaters = [];
-  let clearPending = null;
+  let veinCycle = 0;
   let lastShownSecond = -1;
   let clock = 0;
   let menuClock = 0;
@@ -1655,7 +1766,7 @@
     score = 0;
     timeLeft = def.time;
     lastShownSecond = Math.ceil(timeLeft);
-    clearPending = null;
+    veinCycle = 0;
     particles = [];
     floaters = [];
     shake = 0;
@@ -1677,7 +1788,7 @@
   }
 
   function attemptShoot() {
-    if (phase !== 'playing' || hook.state !== 'swing' || clearPending !== null) return;
+    if (phase !== 'playing' || hook.state !== 'swing') return;
     hook.state = 'shooting';
     Sound.shoot();
     updateHud();
@@ -1696,7 +1807,9 @@
   function collectItem(item) {
     const c = getHookCenter();
     const value = item.value;
+    const previousScore = score;
     score += value;
+    const reachedGoal = previousScore < target && score >= target;
 
     const isBag = item.kind === 'bag';
     const isRock = item.kind === 'rock';
@@ -1716,10 +1829,27 @@
       floaters.push({ x: floatX, y: c.y - 54, text: value >= 520 ? '袋中大惊喜！' : value >= 280 ? '运气不错！' : '神秘袋', color: '#ffe8ad', size: 20, life: -.06, maxLife: .95 });
     }
     Sound.collect(item.kind, value);
-    if (score >= target && clearPending === null) {
-      clearPending = .82;
+    if (reachedGoal) {
+      floaters.push({
+        x: floatX, y: c.y - (isBag ? 86 : 56), text: '达标！继续挖矿', color: '#a7f3d0',
+        size: 21, life: 0, maxLife: 1.5
+      });
+      Sound.goal();
+    }
+    // 每关必须玩到倒计时结束；如果宝石提前被采空，就再生一轮矿脉继续挖
+    if (item.kind !== 'rock' && timeLeft > 3 && !items.some(other => !other.collected && other.kind !== 'rock')) {
+      refillVein();
     }
     updateHud(true);
+  }
+
+  function refillVein() {
+    veinCycle += 1;
+    buildItems();
+    Sound.refill();
+    floaters.push({ x: W / 2, y: 325, text: '矿脉再生！继续挖矿', color: '#9df5dc', size: 28, life: 0, maxLife: 1.55 });
+    spawnBurst(320, 350, ['#9df5dc', '#ffe58a', '#ffffff'], 10, 160, 360);
+    spawnBurst(960, 390, ['#9df5dc', '#ffe58a', '#ffffff'], 10, 160, 360);
   }
 
   function updateEffects(dt) {
@@ -1787,10 +1917,11 @@
     const shownSecond = Math.ceil(timeLeft);
     if (shownSecond !== lastShownSecond) {
       lastShownSecond = shownSecond;
-      if (shownSecond > 0 && shownSecond <= 10 && clearPending === null) Sound.tick();
+      if (shownSecond > 0 && shownSecond <= 10) Sound.tick();
       updateHud();
     }
     if (timeLeft <= 0) {
+      // 只在倒计时归零时结算：达标过关，否则本关失败
       if (score >= target) finishLevel();
       else finishFailure();
       return;
@@ -1804,20 +1935,11 @@
       if (phase !== 'playing') return;
     }
     updateEffects(dt);
-    if (clearPending !== null) {
-      clearPending -= dt;
-      if (clearPending <= 0) {
-        clearPending = null;
-        finishLevel();
-        return;
-      }
-    }
     updateHud();
   }
 
   function finishLevel() {
     if (phase !== 'playing') return;
-    clearPending = null;
     bankedScore += score;
     saveBest(bankedScore);
     Sound.win();
@@ -1833,7 +1955,6 @@
 
   function finishFailure() {
     if (phase !== 'playing') return;
-    clearPending = null;
     timeLeft = 0;
     saveBest(bankedScore + score);
     phase = 'gameover';
@@ -1845,7 +1966,6 @@
 
   function togglePause() {
     if (phase === 'playing') {
-      if (clearPending !== null) return;
       phase = 'paused';
       showPauseOverlay();
       updateHud(true);
@@ -1879,6 +1999,7 @@
     const def = LEVELS[levelIndex];
     if (force) {
       levelNoEl.textContent = String(levelIndex + 1).padStart(2, '0');
+      levelTotalEl.textContent = String(LEVELS.length);
       targetEl.textContent = formatNumber(target);
       scoreEl.textContent = formatNumber(score);
       progressEl.style.width = clamp(score / target * 100, 0, 100).toFixed(1) + '%';
@@ -1892,7 +2013,13 @@
       progressEl.style.width = clamp(score / target * 100, 0, 100).toFixed(1) + '%';
       timeCard.classList.toggle('urgent', phase === 'playing' && timeLeft <= 10.001);
     }
-    const canShoot = phase === 'playing' && hook.state === 'swing' && clearPending === null;
+    // 达标后不结束本关，只把 HUD 切换为“已达标”，倒计时继续走
+    const goalMet = score >= target;
+    scoreCard.classList.toggle('goal-met', goalMet);
+    scoreLabel.textContent = goalMet
+      ? ((phase === 'playing' || phase === 'paused') ? '已达标 · 继续挖矿' : '本关已达标')
+      : '本关得分 / 目标';
+    const canShoot = phase === 'playing' && hook.state === 'swing';
     shootBtn.disabled = !canShoot;
     pauseBtn.disabled = !(phase === 'playing' || phase === 'paused');
     if (phase === 'paused') {
@@ -1921,20 +2048,20 @@
 
   function showMenuOverlay() {
     const bestHtml = best > 0
-      ? `<span>最佳纪录 <strong>${formatNumber(best)}</strong></span><i class="sep"></i>`
-      : '<span>三座矿洞 · 越挖越深</span><i class="sep"></i>';
+      ? `<span>最佳纪录 <strong>${formatNumber(best)}</strong></span><i class="sep"></i><span>${LEVELS.length} 座矿洞</span>`
+      : `<span>${LEVELS.length} 座矿洞 · 越挖越深</span>`;
     showOverlay(`
       <section class="panel" aria-label="开始游戏">
         <div class="eyebrow">Gold Rush · 矿区挑战</div>
         <h2 class="hero-title">矿洞<span>寻宝</span></h2>
-        <p class="lead">甩动抓钩，瞄准矿脉，在倒计时结束前挖够目标分数。</p>
+        <p class="lead">每关限时开采，倒计时结束才结算；达标后继续挖，冲击更高总分。</p>
         <div class="feature-row">
           <span class="feature"><i></i>金块越大越值钱</span>
           <span class="feature"><i></i>钻石轻巧又高分</span>
           <span class="feature"><i></i>石头沉重还挡路</span>
         </div>
         <button class="btn btn-primary btn-xl" type="button" id="btnStart" data-primary>开始挖矿<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div class="menu-meta">${bestHtml}<span>点击画面或按空格放钩</span></div>
+        <div class="menu-meta">${bestHtml}<i class="sep"></i><span>点击画面或按空格放钩</span></div>
       </section>
     `);
     $('btnStart').addEventListener('click', startNewGame);
@@ -1959,18 +2086,20 @@
 
   function showLevelClearOverlay() {
     const def = LEVELS[levelIndex];
+    const excess = Math.max(0, score - target);
+    const nextLabel = levelIndex + 1 === LEVELS.length - 1 ? '挑战最终矿洞' : '进入下一洞';
     showOverlay(`
       <section class="panel compact" aria-label="本关完成">
-        <div class="eyebrow">Mine Cleared · 第 ${levelIndex + 1} 洞</div>
-        <h2 class="result-title gold">目标达成！</h2>
-        <p class="result-desc"><strong>${def.name}</strong>已经挖穿啦，提前完成更有成就感。</p>
+        <div class="eyebrow">Time's Up · 第 ${levelIndex + 1} 洞结算</div>
+        <h2 class="result-title gold">达标过关！</h2>
+        <p class="result-desc">倒计时结束，<strong>${def.name}</strong>成功达标！多挖的每一分都会计入累计总分。</p>
         <div class="result-grid">
           <div class="result-card"><span class="k">本关得分</span><span class="v">${formatNumber(score)}</span></div>
-          <div class="result-card"><span class="k">剩余时间</span><span class="v">${formatTime(timeLeft)}</span></div>
+          <div class="result-card"><span class="k">超出目标</span><span class="v">+${formatNumber(excess)}</span></div>
           <div class="result-card"><span class="k">累计总分</span><span class="v">${formatNumber(bankedScore)}</span></div>
         </div>
         <div class="result-actions">
-          <button class="btn btn-primary" type="button" id="btnNext" data-primary>进入下一洞<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="btn btn-primary" type="button" id="btnNext" data-primary>${nextLabel}<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
       </section>
     `);
@@ -2006,9 +2135,9 @@
       <section class="panel compact" aria-label="全部通关">
         <div class="eyebrow">All Clear · 矿洞大师</div>
         <h2 class="result-title gold">全部通关！</h2>
-        <p class="result-desc">三座矿洞全部征服，你是当之无愧的<strong>黄金矿工</strong>。</p>
+        <p class="result-desc">${LEVELS.length} 座矿洞全部征服，你是当之无愧的<strong>黄金矿工</strong>。</p>
         <div class="result-grid">
-          <div class="result-card"><span class="k">矿洞进度</span><span class="v">3 / 3</span></div>
+          <div class="result-card"><span class="k">矿洞进度</span><span class="v">${LEVELS.length} / ${LEVELS.length}</span></div>
           <div class="result-card"><span class="k">最终总分</span><span class="v">${formatNumber(bankedScore)}</span></div>
           <div class="result-card"><span class="k">历史最佳</span><span class="v">${formatNumber(best)}</span></div>
         </div>
@@ -2029,7 +2158,7 @@
     timeLeft = LEVELS[0].time;
     target = LEVELS[0].target;
     levelIndex = 0;
-    clearPending = null;
+    veinCycle = 0;
     particles = [];
     floaters = [];
     shake = 0;
@@ -2077,7 +2206,7 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && phase === 'playing' && clearPending === null) togglePause();
+    if (document.hidden && phase === 'playing') togglePause();
   });
 
   // ════════════════════════════════════════════════════════════════
@@ -2117,15 +2246,31 @@
       return {
         phase, levelIndex: levelIndex + 1, levelName: LEVELS[levelIndex].name, score, target, timeLeft,
         bankedScore, hookState: hook.state, angle: hook.angle, len: hook.len,
-        grabbed: hook.grabbed ? hook.grabbed.type : null, clearPending,
+        grabbed: hook.grabbed ? hook.grabbed.type : null, goalMet: score >= target, veinCycle,
         remainingItems: items.filter(i => !i.collected).length,
+        items: items.filter(i => !i.collected).map(i => ({ type: i.type, x: i.x, y: i.y, r: i.r, value: i.value })),
         particles: particles.length, floaters: floaters.length, overlayText: overlay.textContent.replace(/\s+/g, ' ').trim(),
-        best, muted: Sound.muted
+        scoreLabel: scoreLabel.textContent, best, muted: Sound.muted
       };
     },
     start: startNewGame,
     shoot: attemptShoot,
-    pause: togglePause
+    pause: togglePause,
+    // 以下入口仅用于自动化回归测试，不影响正常游戏流程
+    startAtLevel(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) return false;
+      Sound.init();
+      bankedScore = 0;
+      startLevel(index);
+      return true;
+    },
+    setTimeLeft(seconds) {
+      if (phase !== 'playing' || !Number.isFinite(seconds)) return false;
+      timeLeft = Math.max(0, seconds);
+      lastShownSecond = Math.ceil(timeLeft);
+      updateHud(true);
+      return true;
+    }
   };
 })();
 </script>
