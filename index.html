@@ -285,25 +285,32 @@
     .stat-value { font-size: 19px; }
     .score-row strong { font-size: 21px; }
     .score-row .target { font-size: 10px; }
-    .frame { border-radius: 17px; }
-    .overlay { padding: 12px; }
-    .panel { padding: 21px 19px 20px; border-radius: 19px; }
+    .frame { border-radius: 17px; isolation: auto; }
+    /* 手机竖屏时游戏画布只有约 208px 高，菜单/结算不能困在画布里，改为全屏弹层 */
+    .overlay {
+      position: fixed; inset: 0; z-index: 100; padding: 18px 14px;
+      background: radial-gradient(ellipse at 50% 42%, rgba(13, 30, 48, .80), rgba(3, 9, 17, .96) 82%);
+    }
+    .panel {
+      width: min(420px, 100%); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px);
+      padding: 24px 19px 23px; border-radius: 21px;
+    }
     .panel.compact { padding-top: 19px; padding-bottom: 19px; }
-    .hero-title { margin: 7px 0 7px; font-size: clamp(33px, 9vw, 47px); }
-    .lead { font-size: 12px; line-height: 1.6; }
-    .feature-row { margin: 9px 0 12px; gap: 5px; }
-    .feature { font-size: 10px; padding: 4px 8px; }
-    .btn-xl { min-height: 43px; min-width: 185px; font-size: 16px; }
-    .menu-meta { margin-top: 12px; font-size: 10px; }
-    .eyebrow { font-size: 9px; letter-spacing: 1.5px; }
-    .result-title { margin: 6px 0; font-size: clamp(27px, 7vw, 40px); }
-    .result-desc { font-size: 11px; }
-    .result-grid { margin: 10px 0 13px; gap: 5px; }
-    .result-card { padding: 7px 3px; }
-    .result-card .k { font-size: 9px; margin-bottom: 2px; }
-    .result-card .v { font-size: 16px; }
-    .btn-primary { padding: 10px 21px; font-size: 14px; }
-    .btn-secondary { padding: 9px 15px; font-size: 12px; }
+    .hero-title { margin: 10px 0 9px; font-size: clamp(36px, 11vw, 47px); }
+    .lead { font-size: 13px; line-height: 1.65; }
+    .feature-row { margin: 12px 0 16px; gap: 6px; }
+    .feature { font-size: 11px; padding: 5px 9px; }
+    .btn-xl { min-height: 48px; min-width: 200px; font-size: 17px; }
+    .menu-meta { margin-top: 15px; font-size: 11px; }
+    .eyebrow { font-size: 10px; letter-spacing: 1.5px; }
+    .result-title { margin: 8px 0; font-size: clamp(30px, 8vw, 42px); }
+    .result-desc { font-size: 12px; }
+    .result-grid { margin: 14px 0 17px; gap: 6px; }
+    .result-card { padding: 9px 4px; }
+    .result-card .k { font-size: 9px; margin-bottom: 3px; }
+    .result-card .v { font-size: 18px; }
+    .btn-primary { padding: 11px 22px; font-size: 15px; }
+    .btn-secondary { padding: 10px 16px; font-size: 13px; }
     .pause-badge { width: 44px; height: 44px; border-radius: 14px; margin-bottom: 8px; }
     .pause-actions { margin-top: 12px; }
     .controlbar { gap: 8px; }
@@ -327,6 +334,59 @@
     .menu-meta { margin-top: 10px; }
     .result-title { font-size: 36px; }
     .result-grid { margin: 10px 0 13px; }
+  }
+  /* 手机横屏：高度通常只有 360~430px，压缩顶栏并让画布按可用高度自适应 */
+  @media (orientation: landscape) and (max-height: 500px) {
+    body { padding: 4px 8px; align-items: flex-start; overflow: hidden; }
+    .app { width: 100%; gap: 4px; margin-top: 0; align-items: center; }
+    .topbar { width: 100%; min-height: 34px; gap: 8px; }
+    .brand { gap: 7px; }
+    .brand-icon { width: 32px; height: 32px; border-radius: 10px; }
+    .brand-icon svg { width: 22px; height: 22px; }
+    .brand-title { font-size: 19px; letter-spacing: 1.5px; }
+    .brand-sub { display: none; }
+    .hud { gap: 5px; }
+    .stat { min-width: 86px; min-height: 34px; padding: 3px 9px; border-radius: 10px; gap: 0; }
+    .level-stat { min-width: 78px; }
+    .score-stat { min-width: 155px; }
+    .time-stat { min-width: 92px; }
+    .stat-label { font-size: 9px; letter-spacing: 1px; }
+    .stat-value { font-size: 16px; }
+    .score-row strong { font-size: 18px; }
+    .score-row .target { font-size: 9px; }
+    .progress { height: 3px; margin-top: 2px; }
+    .time-dot { width: 6px; height: 6px; }
+    .icon-btn { width: 34px; height: 34px; border-radius: 10px; }
+    .icon-btn svg { width: 17px; height: 17px; }
+    .frame {
+      width: auto; max-width: 100%; height: calc(100vh - 94px); height: calc(100dvh - 94px);
+      flex: 0 0 auto; align-self: center; border-radius: 14px; isolation: auto;
+    }
+    .overlay {
+      position: fixed; inset: 0; z-index: 100; padding: 10px 14px;
+      background: radial-gradient(ellipse at 50% 44%, rgba(13, 30, 48, .82), rgba(3, 9, 17, .96) 84%);
+    }
+    .panel, .panel.compact {
+      width: min(620px, 100%); max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px);
+      padding-top: 15px; padding-bottom: 16px;
+    }
+    .hero-title { font-size: 40px; margin: 5px 0 6px; }
+    .lead { font-size: 12px; line-height: 1.55; }
+    .feature-row { margin: 7px 0 10px; }
+    .menu-meta { margin-top: 10px; }
+    .btn-xl { min-height: 45px; font-size: 16px; }
+    .result-title { font-size: 34px; margin: 5px 0; }
+    .result-desc { font-size: 12px; }
+    .result-grid { margin: 9px 0 11px; }
+    .result-card { padding: 7px 5px; }
+    .pause-badge { display: none; }
+    .pause-actions { margin-top: 12px; }
+    .controlbar { width: 100%; min-height: 38px; flex-wrap: nowrap; gap: 8px; }
+    .hints, .legend { display: none; }
+    .controls-right { width: 100%; margin-left: 0; gap: 8px; }
+    .shoot-btn { flex: 1; min-width: 0; height: 38px; padding: 0 18px; font-size: 16px; letter-spacing: 1.5px; border-radius: 12px; }
+    .shoot-btn svg { width: 17px; height: 17px; }
+    .pause-btn { height: 38px; padding: 0 15px; font-size: 12px; border-radius: 12px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
