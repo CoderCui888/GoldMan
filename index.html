@@ -491,27 +491,27 @@
 
   const ITEM_TYPES = {
     goldSmall: {
-      label: '小金块', kind: 'gold', r: 22, value: 100, pull: 560,
+      label: '小金块', kind: 'gold', r: 22, value: 100, pull: 560, effort: .24,
       glow: '#ffe780', floatColor: '#fff0a6', burst: ['#fff5b0', '#ffd85a', '#ffb624', '#fffbe0']
     },
     goldMedium: {
-      label: '中金块', kind: 'gold', r: 32, value: 250, pull: 335,
+      label: '中金块', kind: 'gold', r: 32, value: 250, pull: 335, effort: .56,
       glow: '#ffd75f', floatColor: '#ffe27a', burst: ['#fff2a1', '#ffd34d', '#ffb11c', '#fff9d0']
     },
     goldLarge: {
-      label: '大金块', kind: 'gold', r: 45, value: 500, pull: 155,
+      label: '大金块', kind: 'gold', r: 45, value: 500, pull: 155, effort: 1,
       glow: '#ffcc44', floatColor: '#ffe078', burst: ['#fff5ad', '#ffd34d', '#ffad16', '#fff9cf']
     },
     diamond: {
-      label: '钻石', kind: 'diamond', r: 26, value: 650, pull: 680,
+      label: '钻石', kind: 'diamond', r: 26, value: 650, pull: 680, effort: .08,
       glow: '#7cecff', floatColor: '#a9f6ff', burst: ['#e2fdff', '#79edff', '#2bc9ef', '#b1f6ff']
     },
     bag: {
-      label: '神秘袋', kind: 'bag', r: 28, value: 0, pull: 385,
+      label: '神秘袋', kind: 'bag', r: 28, value: 0, pull: 385, effort: .38,
       glow: '#ffd987', floatColor: '#ffe09b', burst: ['#fff0b8', '#ffc55a', '#f09a3b', '#ffe8a0']
     },
     rock: {
-      label: '石头', kind: 'rock', r: 36, value: 15, pull: 170,
+      label: '石头', kind: 'rock', r: 36, value: 15, pull: 170, effort: .88,
       glow: '#aeb8c6', floatColor: '#d3dbe5', burst: ['#bcc4cf', '#8a929e', '#727a86', '#a8b0ba']
     }
   };
@@ -824,6 +824,10 @@
     swingPhase: 0,
     grabbed: null,
     clamp: 0
+  };
+  const minerFx = {
+    pullTime: 0,                 // 抓住重物后累计的拉绳时间，用于双手交替发力动画
+    reaction: null               // { type: 'delight' | 'angry', label, strong, elapsed, duration, ... }
   };
 
   try {
@@ -1140,89 +1144,273 @@
   // ════════════════════════════════════════════════════════════════
   //  绘制：矿工、抓钩、矿物、粒子
   // ════════════════════════════════════════════════════════════════
+  // ════════════════════════════════════════════════════════════════
+  //  动画矿工：按承重表现吃力、交替拉绳，收获后惊喜 / 生气
+  // ════════════════════════════════════════════════════════════════
+  function easeOutBack(t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+
+  function drawSweatDrop(g, x, y, size, alpha) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(.25);
+    g.globalAlpha *= clamp(alpha, 0, 1);
+    g.fillStyle = 'rgba(154, 232, 255, .92)';
+    g.strokeStyle = 'rgba(58, 151, 204, .95)';
+    g.lineWidth = 1.1;
+    g.beginPath();
+    g.moveTo(0, -size);
+    g.bezierCurveTo(size * .82, -size * .18, size * .82, size * .76, 0, size);
+    g.bezierCurveTo(-size * .82, size * .76, -size * .82, -size * .18, 0, -size);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    g.beginPath();
+    g.arc(-size * .24, size * .12, size * .2, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+
+  function drawAngerMark(g, x, y, size, alpha, pulse) {
+    g.save();
+    g.translate(x, y);
+    g.scale(size * (1 + pulse * .1), size * (1 + pulse * .1));
+    g.globalAlpha *= alpha;
+    g.strokeStyle = '#ff554d';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(sx * 10, sy * 3);
+        g.quadraticCurveTo(sx * 10, sy * 10, sx * 3, sy * 10);
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+
+  function drawMinerReactionBubble(g, reaction, time) {
+    const p = clamp(reaction.elapsed / reaction.duration, 0, 1);
+    const fadeIn = clamp(reaction.elapsed / .07, 0, 1);
+    const fadeOut = p > .8 ? clamp((1 - p) / .2, 0, 1) : 1;
+    const alpha = Math.min(fadeIn, fadeOut);
+    if (alpha <= 0) return;
+    const happy = reaction.type === 'delight';
+    g.save();
+    g.globalAlpha = alpha;
+    g.font = '800 20px "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif';
+    const tw = g.measureText(reaction.label).width;
+    const w = tw + 36;
+    const h = 43;
+    const dir = reaction.bubbleSide;
+    const cx = clamp(PIVOT.x + dir * 155, w / 2 + 14, W - w / 2 - 14);
+    const cy = happy
+      ? 74 - Math.abs(Math.sin(p * Math.PI * 2)) * 6
+      : 82 + Math.sin(reaction.elapsed * 33) * 1.2;
+    const pop = .6 + .4 * easeOutBack(clamp(reaction.elapsed / .2, 0, 1));
+    g.translate(cx, cy);
+    g.rotate(happy
+      ? Math.sin(reaction.elapsed * 14) * .024 * reaction.strong
+      : Math.sin(reaction.elapsed * 39) * .026 * reaction.strong);
+    g.scale(pop, pop);
+    const fill = happy ? 'rgba(255,248,218,.985)' : 'rgba(67,23,31,.975)';
+    const border = happy ? '#ffc65b' : '#ff7b70';
+    // 指向矿工的小尾巴
+    const tailDir = -dir;
+    const tx = tailDir * w * .23;
+    g.fillStyle = fill;
+    g.strokeStyle = border;
+    g.lineWidth = 2.2;
+    g.lineJoin = 'round';
+    g.shadowColor = happy ? 'rgba(255,184,62,.48)' : 'rgba(255,85,77,.45)';
+    g.shadowBlur = 16;
+    g.beginPath();
+    g.moveTo(tx - 9, h / 2 - 2);
+    g.lineTo(tx + tailDir * 13, h / 2 + 12);
+    g.lineTo(tx + 9, h / 2 - 2);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    roundedRect(g, -w / 2, -h / 2, w, h, h / 2);
+    g.fill();
+    g.stroke();
+    g.shadowBlur = 0;
+    g.shadowColor = 'transparent';
+    // 用内部颜色盖住气泡与尾巴相接处的描边，使轮廓连贯
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(tx - 7, h / 2 - 2);
+    g.lineTo(tx + tailDir * 9, h / 2 + 8);
+    g.lineTo(tx + 7, h / 2 - 2);
+    g.closePath();
+    g.fill();
+    g.fillStyle = happy ? '#562a08' : '#ffe5d3';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(reaction.label, 0, 1.4);
+    g.restore();
+  }
+
   function drawMiner(g, time) {
+    const pulling = hook.state === 'pulling' && !!hook.grabbed;
+    const effort = pulling ? clamp(hook.grabbed.effort || 0, 0, 1) : 0;
+    const reaction = minerFx.reaction;
+    const reactionProgress = reaction ? clamp(reaction.elapsed / reaction.duration, 0, 1) : 0;
+    const delighted = !!reaction && reaction.type === 'delight';
+    const angry = !!reaction && reaction.type === 'angry';
+    const strong = reaction ? reaction.strong : 0;
+
+    // 每拉一下的节奏：轻物拉得轻快，石头/大金块每一步都沉重缓慢
+    const pullPhase = minerFx.pullTime * (10.4 - effort * 4.3);
+    const stroke = pulling ? Math.sin(pullPhase) : 0;
+    const strainJitter = pulling ? Math.sin(time * 44 + pullPhase * .35) * effort : 0;
+
+    let torsoShiftX = 0;
+    let torsoShiftY = 0;
+    let lean = 0;
+    let overallX = 0;
+    let overallY = 0;
+    let jumpY = 0;
+
+    if (pulling) {
+      // 越重越往后下方沉：反向侧倾、下蹲，再随拉绳节奏一沉一起
+      lean = -Math.sin(hook.angle) * effort * .20 + stroke * effort * .055 - effort * .018;
+      torsoShiftX = -Math.sin(hook.angle) * effort * 5.2 + strainJitter * .85;
+      torsoShiftY = effort * (4.8 - Math.abs(stroke) * 2.2) + Math.abs(strainJitter) * .45;
+    } else if (delighted) {
+      lean = Math.sin(reaction.elapsed * 11) * .026;
+    } else if (angry) {
+      // 气到跺脚发抖
+      overallX = Math.sin(reaction.elapsed * 50) * strong * 1.9;
+      overallY = -Math.abs(Math.sin(reaction.elapsed * 25)) * strong * 2.4;
+      lean = Math.sin(reaction.elapsed * 27) * .02 * strong;
+    }
+    if (delighted) {
+      // 两次开心的小跳
+      jumpY = -Math.abs(Math.sin(reactionProgress * Math.PI * 2)) * (10 + strong * 12);
+    }
+
+    // 影子留在原地，跳起时缩小
     g.save();
     g.translate(PIVOT.x, PIVOT.y);
-
-    // 地面投影
+    const shadowScale = clamp(1 + jumpY / 60, .68, 1);
     g.fillStyle = 'rgba(0, 0, 0, .34)';
-    g.beginPath(); g.ellipse(0, 20, 55, 8, 0, 0, TAU); g.fill();
+    g.beginPath();
+    g.ellipse(0, 20, 55 * shadowScale, 8 * shadowScale, 0, 0, TAU);
+    g.fill();
+    g.restore();
 
-    // 靴子
+    g.save();
+    g.translate(PIVOT.x + overallX, PIVOT.y + overallY + jumpY);
+
+    // ── 接地不动的靴子与裤腿 ─────────────────────────────
     const bootGrad = g.createLinearGradient(0, 8, 0, 22);
-    bootGrad.addColorStop(0, '#6c3a22'); bootGrad.addColorStop(1, '#321a12');
+    bootGrad.addColorStop(0, '#6c3a22');
+    bootGrad.addColorStop(1, '#321a12');
     g.fillStyle = bootGrad;
-    g.strokeStyle = '#1c0e0c'; g.lineWidth = 1.8;
+    g.strokeStyle = '#1c0e0c';
+    g.lineWidth = 1.8;
     roundedRect(g, -30, 8, 27, 13, 6); g.fill(); g.stroke();
     roundedRect(g, 3, 8, 27, 13, 6); g.fill(); g.stroke();
     g.fillStyle = 'rgba(255,210,150,.12)';
     roundedRect(g, -26, 10, 15, 2.2, 1.1); g.fill();
     roundedRect(g, 10, 10, 15, 2.2, 1.1); g.fill();
 
-    // 裤子
     const pants = g.createLinearGradient(-28, -10, 29, 15);
-    pants.addColorStop(0, '#31627d'); pants.addColorStop(.55, '#24475f'); pants.addColorStop(1, '#19354a');
+    pants.addColorStop(0, '#31627d');
+    pants.addColorStop(.55, '#24475f');
+    pants.addColorStop(1, '#19354a');
     g.fillStyle = pants;
     roundedRect(g, -29, -11, 25, 26, 8); g.fill();
     roundedRect(g, 4, -11, 25, 26, 8); g.fill();
-    g.strokeStyle = 'rgba(8, 22, 34, .45)'; g.lineWidth = 1.3;
-    g.beginPath(); g.moveTo(-13, 2); g.lineTo(-17, 12); g.moveTo(13, 2); g.lineTo(17, 12); g.stroke();
+    g.strokeStyle = 'rgba(8, 22, 34, .45)';
+    g.lineWidth = 1.3;
+    g.beginPath();
+    g.moveTo(-13, 2); g.lineTo(-17, 12);
+    g.moveTo(13, 2); g.lineTo(17, 12);
+    g.stroke();
+
+    // ── 上半身：绕腰部转动、随发力下沉 ───────────────────
+    const HIP_X = 0;
+    const HIP_Y = -8;
+    g.save();
+    g.translate(torsoShiftX, torsoShiftY);
+    g.translate(HIP_X, HIP_Y);
+    g.rotate(lean);
+    g.translate(-HIP_X, -HIP_Y);
 
     // 外套躯干
     const coat = g.createLinearGradient(-34, -56, 36, 0);
-    coat.addColorStop(0, '#e37644'); coat.addColorStop(.5, '#c75632'); coat.addColorStop(1, '#913520');
+    coat.addColorStop(0, '#e37644');
+    coat.addColorStop(.5, '#c75632');
+    coat.addColorStop(1, '#913520');
     g.fillStyle = coat;
     roundedRect(g, -34, -57, 68, 57, 19); g.fill();
-    g.strokeStyle = 'rgba(82, 31, 17, .55)'; g.lineWidth = 1.6; g.stroke();
+    g.strokeStyle = 'rgba(82, 31, 17, .55)';
+    g.lineWidth = 1.6;
+    g.stroke();
 
     // 背带裤胸片
     const bib = g.createLinearGradient(0, -42, 0, -1);
-    bib.addColorStop(0, '#2b5b77'); bib.addColorStop(1, '#1c3f58');
+    bib.addColorStop(0, '#2b5b77');
+    bib.addColorStop(1, '#1c3f58');
     g.fillStyle = bib;
     roundedRect(g, -22, -40, 44, 42, 10); g.fill();
-    g.strokeStyle = '#376f8c'; g.lineWidth = 6; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(-18, -52); g.lineTo(-15, -35); g.moveTo(18, -52); g.lineTo(15, -35); g.stroke();
+    g.strokeStyle = '#376f8c';
+    g.lineWidth = 6;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-18, -52); g.lineTo(-15, -35);
+    g.moveTo(18, -52); g.lineTo(15, -35);
+    g.stroke();
     g.fillStyle = 'rgba(12, 31, 45, .42)';
     g.beginPath(); g.arc(-15, -34, 4, 0, TAU); g.arc(15, -34, 4, 0, TAU); g.fill();
     g.fillStyle = '#ffd46b';
     g.beginPath(); g.arc(-15, -34, 2.3, 0, TAU); g.arc(15, -34, 2.3, 0, TAU); g.fill();
     g.fillStyle = 'rgba(6, 21, 33, .34)';
     roundedRect(g, -15, -21, 30, 15, 4); g.fill();
-    g.strokeStyle = 'rgba(158, 206, 223, .28)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-11, -15); g.lineTo(11, -15); g.stroke();
-
-    // 袖子：双手在身前握住绳索
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    g.strokeStyle = '#9b3c25'; g.lineWidth = 18;
-    g.beginPath(); g.moveTo(-30, -47); g.quadraticCurveTo(-49, -24, -12, -1); g.stroke();
-    g.beginPath(); g.moveTo(30, -47); g.quadraticCurveTo(49, -24, 12, -1); g.stroke();
-    g.strokeStyle = '#d56139'; g.lineWidth = 14.5;
-    g.beginPath(); g.moveTo(-30, -47); g.quadraticCurveTo(-49, -24, -12, -1); g.stroke();
-    g.beginPath(); g.moveTo(30, -47); g.quadraticCurveTo(49, -24, 12, -1); g.stroke();
-    // 袖口
-    g.strokeStyle = '#f1c15f'; g.lineWidth = 4.2;
-    g.beginPath(); g.moveTo(-20, 5); g.lineTo(-15, -1); g.stroke();
-    g.beginPath(); g.moveTo(20, 5); g.lineTo(15, -1); g.stroke();
-    // 手套
-    const glove = g.createRadialGradient(-13, -5, 1, -10, 1, 11);
-    glove.addColorStop(0, '#ffe0ad'); glove.addColorStop(.6, '#eead65'); glove.addColorStop(1, '#ba6e33');
-    g.fillStyle = glove; g.strokeStyle = '#874b24'; g.lineWidth = 1.4;
-    g.beginPath(); g.arc(-9.5, 1, 8.5, 0, TAU); g.fill(); g.stroke();
-    g.beginPath(); g.arc(9.5, 1, 8.5, 0, TAU); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(120, 63, 27, .55)'; g.lineWidth = 1.1;
-    g.beginPath(); g.arc(-10, 1, 4.2, .2, 2.6); g.stroke(); g.beginPath(); g.arc(10, 1, 4.2, .5, 2.9); g.stroke();
+    g.strokeStyle = 'rgba(158, 206, 223, .28)';
+    g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(-11, -15); g.lineTo(11, -15); g.stroke();
 
     // 头部与耳朵
-    g.fillStyle = '#e7a46e';
-    g.beginPath(); g.arc(-22, -66, 6.5, 0, TAU); g.arc(22, -66, 6.5, 0, TAU); g.fill();
+    g.fillStyle = angry ? '#ec876d' : '#e7a46e';
+    g.beginPath(); g.arc(-22, -66, 6.5, 0, TAU); g.fill();
+    g.beginPath(); g.arc(22, -66, 6.5, 0, TAU); g.fill();
     const face = g.createRadialGradient(-8, -76, 2, 0, -67, 27);
-    face.addColorStop(0, '#ffd9a6'); face.addColorStop(.65, '#f1b67d'); face.addColorStop(1, '#d28d59');
-    g.fillStyle = face; g.strokeStyle = '#8c5737'; g.lineWidth = 1.4;
+    face.addColorStop(0, '#ffd9a6');
+    face.addColorStop(.65, '#f1b67d');
+    face.addColorStop(1, '#d28d59');
+    g.fillStyle = face;
+    g.strokeStyle = '#8c5737';
+    g.lineWidth = 1.4;
     g.beginPath(); g.arc(0, -67, 23.5, 0, TAU); g.fill(); g.stroke();
+
+    // 努力或生气时脸涨红
+    const hot = pulling ? effort : (angry ? strong * .9 : 0);
+    if (hot > .15) {
+      g.save();
+      g.beginPath(); g.arc(0, -67, 23.2, 0, TAU); g.clip();
+      const heat = g.createRadialGradient(0, -67, 3, 0, -67, 28);
+      heat.addColorStop(0, `rgba(255, 87, 67, ${hot * .34})`);
+      heat.addColorStop(1, 'rgba(255, 87, 67, 0)');
+      g.fillStyle = heat;
+      g.fillRect(-25, -92, 50, 52);
+      g.restore();
+    }
 
     // 白胡须
     const beardFill = g.createLinearGradient(0, -64, 0, -34);
-    beardFill.addColorStop(0, '#fbf5e8'); beardFill.addColorStop(1, '#d4cabc');
-    g.fillStyle = beardFill; g.strokeStyle = '#9b8c7b'; g.lineWidth = 1.3;
+    beardFill.addColorStop(0, '#fbf5e8');
+    beardFill.addColorStop(1, '#d4cabc');
+    g.fillStyle = beardFill;
+    g.strokeStyle = '#9b8c7b';
+    g.lineWidth = 1.3;
     g.beginPath();
     g.moveTo(-23, -65);
     g.bezierCurveTo(-28, -54, -25, -46, -17, -43);
@@ -1233,20 +1421,140 @@
     g.bezierCurveTo(-8, -60, -15, -59, -23, -65);
     g.closePath(); g.fill(); g.stroke();
 
-    // 眼睛、鼻子
-    g.fillStyle = '#2e1b12';
-    g.beginPath(); g.ellipse(-8.5, -72, 2.3, 2.8, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(8.5, -72, 2.3, 2.8, 0, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.86)';
-    g.beginPath(); g.arc(-7.7, -73.1, .75, 0, TAU); g.fill(); g.beginPath(); g.arc(9.3, -73.1, .75, 0, TAU); g.fill();
-    g.strokeStyle = '#e9e1d4'; g.lineWidth = 3.2; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(-15, -78); g.quadraticCurveTo(-9, -81, -4, -78); g.moveTo(15, -78); g.quadraticCurveTo(9, -81, 4, -78); g.stroke();
+    // 眼睛、眉毛：按状态变化
+    g.save();
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    if (delighted) {
+      // 惊喜：眼睛瞪得圆圆的，眉毛飞起
+      g.strokeStyle = '#f1e9d9';
+      g.lineWidth = 3.2;
+      g.beginPath();
+      g.moveTo(-16, -81); g.quadraticCurveTo(-10, -86, -4, -82);
+      g.moveTo(16, -81); g.quadraticCurveTo(10, -86, 4, -82);
+      g.stroke();
+      for (const side of [-1, 1]) {
+        const ex = side * 8.5, ey = -72;
+        g.fillStyle = '#fffef5';
+        g.strokeStyle = '#5b3320';
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.ellipse(ex, ey, 4.5 + strong * .6, 5.4 + strong * .6, 0, 0, TAU);
+        g.fill(); g.stroke();
+        g.fillStyle = '#332017';
+        g.beginPath(); g.arc(ex, ey + .4, 2.8 + strong * .35, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.96)';
+        g.beginPath(); g.arc(ex - 1.3, ey - 1.4, 1.4 + strong * .2, 0, TAU); g.fill();
+        g.beginPath(); g.arc(ex + 1.1, ey + 1.5, .65, 0, TAU); g.fill();
+      }
+    } else if (angry) {
+      // 生气：眯眼 + 倒竖怒眉
+      g.fillStyle = '#2e1b12';
+      g.beginPath(); g.ellipse(-8.5, -71.3, 2.5, 1.9, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(8.5, -71.3, 2.5, 1.9, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.85)';
+      g.beginPath(); g.arc(-7.8, -71.8, .75, 0, TAU); g.fill();
+      g.beginPath(); g.arc(9.2, -71.8, .75, 0, TAU); g.fill();
+      g.strokeStyle = '#f6ecda';
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.moveTo(-17, -79); g.lineTo(-3, -73.3);
+      g.moveTo(17, -79); g.lineTo(3, -73.3);
+      g.stroke();
+    } else if (pulling && effort >= .30) {
+      // 用力：闭眼咬牙，眉毛压低
+      g.strokeStyle = '#3b2115';
+      g.lineWidth = 2.9;
+      g.beginPath();
+      g.moveTo(-13, -75); g.lineTo(-6, -72); g.lineTo(-13, -69);
+      g.moveTo(13, -75); g.lineTo(6, -72); g.lineTo(13, -69);
+      g.stroke();
+      g.strokeStyle = '#f1e9d9';
+      g.lineWidth = 3.3;
+      g.beginPath();
+      g.moveTo(-16, -80); g.quadraticCurveTo(-9, -80, -3, -76.5);
+      g.moveTo(16, -80); g.quadraticCurveTo(9, -80, 3, -76.5);
+      g.stroke();
+    } else {
+      // 常态 / 轻微发力
+      g.fillStyle = '#2e1b12';
+      const eyeH = pulling ? 2.3 : 2.8;
+      g.beginPath(); g.ellipse(-8.5, -72, 2.3, eyeH, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(8.5, -72, 2.3, eyeH, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.86)';
+      g.beginPath(); g.arc(-7.7, -73.1, .75, 0, TAU); g.fill();
+      g.beginPath(); g.arc(9.3, -73.1, .75, 0, TAU); g.fill();
+      g.strokeStyle = '#e9e1d4';
+      g.lineWidth = 3.2;
+      g.beginPath();
+      g.moveTo(-15, -78); g.quadraticCurveTo(-9, -81, -4, -78);
+      g.moveTo(15, -78); g.quadraticCurveTo(9, -81, 4, -78);
+      g.stroke();
+      if (pulling && effort >= .1) {
+        g.strokeStyle = '#3b2115';
+        g.globalAlpha = .42;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(-15, -74.8); g.lineTo(-5, -77);
+        g.moveTo(15, -74.8); g.lineTo(5, -77);
+        g.stroke();
+        g.globalAlpha = 1;
+      }
+    }
+    g.restore();
+
+    // 红鼻子
     const nose = g.createRadialGradient(-1.5, -64.5, .5, 0, -62, 7);
-    nose.addColorStop(0, '#ffc696'); nose.addColorStop(1, '#d99162');
-    g.fillStyle = nose; g.beginPath(); g.arc(0, -62, 6.3, 0, TAU); g.fill(); g.strokeStyle = 'rgba(120,70,44,.5)'; g.lineWidth = 1; g.stroke();
+    nose.addColorStop(0, '#ffc696');
+    nose.addColorStop(1, '#d99162');
+    g.fillStyle = nose;
+    g.beginPath(); g.arc(0, -62, 6.3, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(120,70,44,.5)';
+    g.lineWidth = 1;
+    g.stroke();
+
+    // 嘴：惊喜大笑 / 生气撇嘴 / 出力咬牙 / 平静微笑
+    if (delighted) {
+      const mw = 5.8 + strong * 2.1;
+      const mh = 4.8 + strong * 2.9;
+      g.fillStyle = '#6b2521';
+      g.strokeStyle = '#4b1613';
+      g.lineWidth = 1.3;
+      g.beginPath(); g.ellipse(0, -42.5, mw, mh, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = '#f07e7c';
+      g.beginPath(); g.ellipse(0, -42.5 + mh * .35, mw * .58, mh * .4, 0, 0, TAU); g.fill();
+    } else if (angry) {
+      const quiver = Math.sin(reaction.elapsed * 30) * strong * .35;
+      g.strokeStyle = '#742b23';
+      g.lineWidth = 2.9;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.arc(0, -42.2 + quiver, 5.2, Math.PI + .22, TAU - .22);
+      g.stroke();
+    } else if (pulling && effort >= .30) {
+      const mw = effort >= .75 ? 16 : 12;
+      const mh = effort >= .75 ? 7 : 5.2;
+      g.fillStyle = '#fff8e8';
+      g.strokeStyle = '#6a2d22';
+      g.lineWidth = 1.6;
+      roundedRect(g, -mw / 2, -47, mw, mh, 2.4);
+      g.fill(); g.stroke();
+      g.strokeStyle = 'rgba(106,45,34,.5)';
+      g.lineWidth = .9;
+      g.beginPath();
+      g.moveTo(-mw / 6, -46); g.lineTo(-mw / 6, -47 + mh - 1);
+      g.moveTo(mw / 6, -46); g.lineTo(mw / 6, -47 + mh - 1);
+      g.stroke();
+    } else {
+      g.strokeStyle = '#7a3f2d';
+      g.lineWidth = 1.3;
+      g.beginPath(); g.arc(0, -45, 4.3, .2, Math.PI - .2); g.stroke();
+    }
 
     // 上翘的八字胡
-    g.fillStyle = '#fffaf0'; g.strokeStyle = '#a79a8a'; g.lineWidth = 1.2;
+    g.fillStyle = '#fffaf0';
+    g.strokeStyle = '#a79a8a';
+    g.lineWidth = 1.2;
     g.beginPath();
     g.moveTo(0, -56);
     g.bezierCurveTo(-7, -63, -19, -62, -25, -54);
@@ -1254,42 +1562,45 @@
     g.bezierCurveTo(11, -53, 18, -56, 25, -54);
     g.bezierCurveTo(19, -62, 7, -63, 0, -56);
     g.closePath(); g.fill(); g.stroke();
-    // 嘴
-    g.strokeStyle = '#7a3f2d'; g.lineWidth = 1.3;
-    g.beginPath(); g.arc(0, -45, 4.3, .2, Math.PI - .2); g.stroke();
-    // 腮红
-    g.fillStyle = 'rgba(224, 108, 84, .18)';
-    g.beginPath(); g.ellipse(-15, -61, 5.5, 3.1, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(15, -61, 5.5, 3.1, 0, 0, TAU); g.fill();
+
+    // 腮红：出力越大脸越红，生气时也涨红
+    const flush = clamp(.18 + effort * .32 + (angry ? strong * .2 : 0), 0, .75);
+    g.fillStyle = `rgba(224, 84, 66, ${flush})`;
+    g.beginPath(); g.ellipse(-15, -61, 5.5 + effort * 1.4, 3.1 + effort * .7, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(15, -61, 5.5 + effort * 1.4, 3.1 + effort * .7, 0, 0, TAU); g.fill();
 
     // 安全帽灯的光晕
-    const flicker = 0.5 + 0.5 * Math.sin(time * 3.1);
+    const flicker = .5 + .5 * Math.sin(time * (delighted ? 6.5 : 3.1));
     g.save();
     g.globalCompositeOperation = 'lighter';
     const halo = g.createRadialGradient(0, -100, 1, 0, -100, 36 + flicker * 6);
     halo.addColorStop(0, 'rgba(255, 238, 163, .46)');
     halo.addColorStop(.35, 'rgba(255, 203, 100, .17)');
     halo.addColorStop(1, 'rgba(255, 180, 60, 0)');
-    g.fillStyle = halo; g.beginPath(); g.arc(0, -100, 42, 0, TAU); g.fill();
+    g.fillStyle = halo;
+    g.beginPath(); g.arc(0, -100, 42, 0, TAU); g.fill();
     g.restore();
 
     // 黄色安全帽
     const helmet = g.createLinearGradient(-26, -103, 28, -83);
-    helmet.addColorStop(0, '#fff08f'); helmet.addColorStop(.42, '#ffd047'); helmet.addColorStop(1, '#e68c16');
-    g.fillStyle = helmet; g.strokeStyle = '#905010'; g.lineWidth = 1.8;
+    helmet.addColorStop(0, '#fff08f');
+    helmet.addColorStop(.42, '#ffd047');
+    helmet.addColorStop(1, '#e68c16');
+    g.fillStyle = helmet;
+    g.strokeStyle = '#905010';
+    g.lineWidth = 1.8;
     g.beginPath();
     g.moveTo(-27, -83);
     g.bezierCurveTo(-29, -99, -18, -108, 0, -108);
     g.bezierCurveTo(18, -108, 29, -99, 27, -83);
     g.closePath(); g.fill(); g.stroke();
-    // 帽檐
     const brim = g.createLinearGradient(0, -88, 0, -79);
-    brim.addColorStop(0, '#ffe56e'); brim.addColorStop(1, '#e99a20');
+    brim.addColorStop(0, '#ffe56e');
+    brim.addColorStop(1, '#e99a20');
     g.fillStyle = brim;
     roundedRect(g, -34, -88, 68, 9, 4.5); g.fill(); g.stroke();
     g.fillStyle = 'rgba(255,255,255,.28)';
     g.beginPath(); g.ellipse(-12, -96, 8, 3.6, -.42, 0, TAU); g.fill();
-    // 帽灯
     g.fillStyle = '#684719'; g.beginPath(); g.arc(0, -99, 7.4, 0, TAU); g.fill();
     g.fillStyle = '#f9c645'; g.beginPath(); g.arc(0, -99, 5.5, 0, TAU); g.fill();
     g.fillStyle = `rgba(255, 251, 211, ${.78 + flicker * .22})`;
@@ -1297,7 +1608,142 @@
     g.fillStyle = 'rgba(255,255,255,.9)';
     g.beginPath(); g.arc(-1.3, -100.4, 1.35, 0, TAU); g.fill();
 
-    g.restore();
+    g.restore(); // 结束上半身变换
+
+    // 肩部随上半身旋转/下沉后的坐标（供手臂连接与汗滴起点使用）
+    const cosLean = Math.cos(lean);
+    const sinLean = Math.sin(lean);
+    const torsoPoint = (x, y) => {
+      const dx = x - HIP_X;
+      const dy = y - HIP_Y;
+      return {
+        x: HIP_X + dx * cosLean - dy * sinLean + torsoShiftX,
+        y: HIP_Y + dx * sinLean + dy * cosLean + torsoShiftY
+      };
+    };
+    const leftShoulder = torsoPoint(-30, -47);
+    const rightShoulder = torsoPoint(30, -47);
+
+    function drawGlove(hand, fist) {
+      const radius = fist ? 9.3 : 8.6;
+      const glove = g.createRadialGradient(hand.x - 3, hand.y - 5, 1, hand.x, hand.y, radius + 2.5);
+      glove.addColorStop(0, '#ffe0ad');
+      glove.addColorStop(.6, '#eead65');
+      glove.addColorStop(1, '#ba6e33');
+      g.fillStyle = glove;
+      g.strokeStyle = '#874b24';
+      g.lineWidth = 1.4;
+      g.beginPath(); g.arc(hand.x, hand.y, radius, 0, TAU); g.fill(); g.stroke();
+      g.strokeStyle = 'rgba(120, 63, 27, .58)';
+      g.lineWidth = fist ? 1.5 : 1.1;
+      if (fist) {
+        g.beginPath(); g.arc(hand.x, hand.y - 1, 4.3, .15, Math.PI - .1); g.stroke();
+        g.beginPath(); g.moveTo(hand.x - 4.4, hand.y + 2.6); g.quadraticCurveTo(hand.x, hand.y + 4.4, hand.x + 4.4, hand.y + 2.6); g.stroke();
+      } else {
+        g.beginPath(); g.arc(hand.x, hand.y, 4.2, .2, 2.6); g.stroke();
+      }
+    }
+
+    function paintArm(shoulder, ctrl, hand, fist) {
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = '#9b3c25';
+      g.lineWidth = 18;
+      g.beginPath(); g.moveTo(shoulder.x, shoulder.y); g.quadraticCurveTo(ctrl.x, ctrl.y, hand.x, hand.y); g.stroke();
+      g.strokeStyle = '#d56139';
+      g.lineWidth = 14.5;
+      g.beginPath(); g.moveTo(shoulder.x, shoulder.y); g.quadraticCurveTo(ctrl.x, ctrl.y, hand.x, hand.y); g.stroke();
+      // 金色袖口：越靠近手越窄，画在手套下方
+      const cuffX = lerp(hand.x, ctrl.x, .28);
+      const cuffY = lerp(hand.y, ctrl.y, .28);
+      g.strokeStyle = '#f1c15f';
+      g.lineWidth = 17;
+      g.beginPath(); g.moveTo(cuffX, cuffY); g.lineTo(hand.x, hand.y); g.stroke();
+      drawGlove(hand, !!fist);
+    }
+
+    let leftHand, rightHand, leftCtrl, rightCtrl, fist = false;
+    if (delighted) {
+      // 惊喜：双手高举欢呼，身体跳起
+      const wave = Math.sin(reaction.elapsed * 18);
+      const lift = strong * 4;
+      leftHand = { x: -47 - wave * 3.5, y: -104 - lift + wave * 4 };
+      rightHand = { x: 47 + wave * 3.5, y: -104 - lift - wave * 4 };
+      leftCtrl = { x: leftShoulder.x - 31, y: leftShoulder.y - 15 - lift * .35 };
+      rightCtrl = { x: rightShoulder.x + 31, y: rightShoulder.y - 15 - lift * .35 };
+    } else if (angry) {
+      // 生气：叉腰握拳、气到跺脚
+      const shake = Math.sin(reaction.elapsed * 38) * strong;
+      leftHand = { x: -28 + shake * .8, y: -13 - Math.abs(shake) * 1.5 };
+      rightHand = { x: 28 + shake * .8, y: -13 - Math.abs(shake) * 1.5 };
+      leftCtrl = { x: leftShoulder.x - 35, y: leftShoulder.y + 18 };
+      rightCtrl = { x: rightShoulder.x + 35, y: rightShoulder.y + 18 };
+      fist = true;
+    } else if (pulling) {
+      // 向上回收时双手沿绳索一上一下交替发力；重量越大，拉伸幅度和抖动越明显
+      const amp = effort * 10.5;
+      const gripJitter = Math.sin(time * 55) * effort * .9;
+      leftHand = { x: -8.2 + gripJitter * .35, y: -2 + stroke * amp + gripJitter };
+      rightHand = { x: 8.2 - gripJitter * .35, y: -2 - stroke * amp - gripJitter };
+      leftCtrl = { x: leftShoulder.x - 18 - effort * 4, y: (leftShoulder.y + leftHand.y) / 2 + 3 };
+      rightCtrl = { x: rightShoulder.x + 18 + effort * 4, y: (rightShoulder.y + rightHand.y) / 2 + 3 };
+    } else {
+      // 平时双手在身前握着绳索
+      leftHand = { x: -9.5, y: 1 };
+      rightHand = { x: 9.5, y: 1 };
+      leftCtrl = { x: leftShoulder.x - 19, y: (leftShoulder.y + 1) / 2 };
+      rightCtrl = { x: rightShoulder.x + 19, y: (rightShoulder.y + 1) / 2 };
+    }
+    paintArm(leftShoulder, leftCtrl, leftHand, fist);
+    paintArm(rightShoulder, rightCtrl, rightHand, fist);
+
+    // 出力时甩汗：石头 / 大金块汗最多，钻石几乎不出汗
+    if (pulling && effort >= .30) {
+      const dropCount = effort >= .8 ? 4 : effort >= .5 ? 3 : 2;
+      for (let i = 0; i < dropCount; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const origin = torsoPoint(side * (19 + (i % 3) * 2), -80 - (i % 2) * 3);
+        const fly = (time * (.9 + effort * .45) + i * .27) % 1;
+        const dx = side * (4 + fly * (11 + effort * 12) + (i % 2) * 2);
+        const dy = -3 + fly * 7 + fly * fly * (25 + effort * 12);
+        const alpha = Math.sin(Math.PI * fly) * (.45 + .55 * effort);
+        drawSweatDrop(g, origin.x + dx, origin.y + dy, 2.6 + effort * 1.1 + (i % 2) * .35, alpha);
+      }
+    }
+
+    if (delighted) {
+      // 惊喜彩屑：钻石会冒冰蓝色星芒
+      const starCount = strong >= .9 ? 8 : 5;
+      for (let i = 0; i < starCount; i++) {
+        const ang = reaction.elapsed * 3.4 + i * TAU / starCount;
+        const rad = 48 + (i % 3) * 9 + Math.sin(reaction.elapsed * 8 + i) * 4;
+        const sx = Math.cos(ang) * rad;
+        const sy = -76 + Math.sin(ang) * rad * .68;
+        const tw = .5 + .5 * Math.sin(reaction.elapsed * 13 + i * 1.7);
+        drawSparkle(g, sx, sy, 4.3 + ((i + 1) % 3) * 1.8 + strong * 1.6, .35 + tw * .65, reaction.sparkleColors[i % reaction.sparkleColors.length]);
+      }
+    }
+
+    if (angry) {
+      // 生气冒烟：从耳朵两侧“噗噗”喷出
+      const puffCount = strong >= .9 ? 4 : 3;
+      for (let i = 0; i < puffCount; i++) {
+        const t = (reaction.elapsed * (1.5 + strong * .7) + i * .23) % 1;
+        const side = i % 2 === 0 ? -1 : 1;
+        const origin = torsoPoint(side * (22 + (i % 2) * 4), -84 + (i % 2) * 5);
+        const x = origin.x + side * (2 + t * (9 + strong * 5));
+        const y = origin.y - t * (17 + strong * 11);
+        const r = 2.8 + t * (5 + strong * 2);
+        g.fillStyle = `rgba(255, 244, 236, ${(1 - t) * strong * .58})`;
+        g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      }
+      const vein = torsoPoint(32, -95);
+      drawAngerMark(g, vein.x, vein.y, 1 + strong * .25, clamp(1 - reactionProgress * .15, 0, 1), Math.sin(reaction.elapsed * 22));
+    }
+
+    g.restore(); // 结束矿工整体变换
+
+    if (reaction) drawMinerReactionBubble(g, reaction, time);
   }
 
   function getHookCenter(len = hook.len, angle = hook.angle) {
@@ -1751,6 +2197,8 @@
     hook.swingPhase = 0;
     hook.grabbed = null;
     hook.clamp = 0;
+    minerFx.pullTime = 0;
+    minerFx.reaction = null;
   }
 
   function startNewGame() {
@@ -1789,6 +2237,7 @@
 
   function attemptShoot() {
     if (phase !== 'playing' || hook.state !== 'swing') return;
+    minerFx.reaction = null;
     hook.state = 'shooting';
     Sound.shoot();
     updateHud();
@@ -1799,6 +2248,8 @@
     hook.grabbed = item;
     hook.state = 'pulling';
     hook.clamp = 0;
+    minerFx.pullTime = 0;
+    minerFx.reaction = null;
     Sound.grab();
     const c = getHookCenter();
     spawnBurst(c.x, c.y, ['#fff1b5', '#ffd166', '#e7ad59'], 5, 85, 220);
@@ -1811,15 +2262,16 @@
     score += value;
     const reachedGoal = previousScore < target && score >= target;
 
-    const isBag = item.kind === 'bag';
-    const isRock = item.kind === 'rock';
+    const isBag = item.type === 'bag';
+    const isRock = item.type === 'rock';
     if (isRock) {
       shake = 8;
     }
-    const burstCount = item.kind === 'diamond' ? 32 : isBag ? 26 + (value >= 520 ? 12 : 0) : item.kind === 'goldLarge' ? 30 : isRock ? 10 : 20;
-    const power = item.kind === 'diamond' ? 270 : isRock ? 120 : 190 + Math.min(110, value * .12);
+    const burstCount = item.type === 'diamond' ? 32 : isBag ? 26 + (value >= 520 ? 12 : 0) : item.type === 'goldLarge' ? 30 : isRock ? 10 : 20;
+    const power = item.type === 'diamond' ? 270 : isRock ? 120 : 190 + Math.min(110, value * .12);
     spawnBurst(c.x, c.y - 4, item.burst, burstCount, power, isRock ? 430 : 500);
-    const floatX = c.x + (Math.sin(hook.angle) >= 0 ? 118 : -118);
+    const floatSide = Math.sin(hook.angle) >= 0 ? 1 : -1;
+    const floatX = c.x + floatSide * 118;
     floaters.push({
       x: floatX, y: c.y - 25, text: (value >= 0 ? '+' : '') + formatNumber(value),
       color: item.floatColor || '#fff0a6', size: item.r >= 44 || item.kind === 'diamond' ? 34 : isRock ? 24 : 29,
@@ -1828,7 +2280,8 @@
     if (isBag) {
       floaters.push({ x: floatX, y: c.y - 54, text: value >= 520 ? '袋中大惊喜！' : value >= 280 ? '运气不错！' : '神秘袋', color: '#ffe8ad', size: 20, life: -.06, maxLife: .95 });
     }
-    Sound.collect(item.kind, value);
+    Sound.collect(item.type, value);
+    triggerMinerReaction(item, value, floatSide);
     if (reachedGoal) {
       floaters.push({
         x: floatX, y: c.y - (isBag ? 86 : 56), text: '达标！继续挖矿', color: '#a7f3d0',
@@ -1843,6 +2296,43 @@
     updateHud(true);
   }
 
+  function triggerMinerReaction(item, value, floatSide) {
+    // 250 分及以上算“比较值钱”：钻石、中大金块、高额神秘袋 → 惊喜
+    // 石头、小金块、低额神秘袋 → 生气（石头最强烈）
+    const valuable = value >= 250;
+    let label;
+    let strong;
+    let sparkleColors = ['#fff5b0', '#ffd45a', '#ffffff'];
+    if (valuable) {
+      strong = value >= 500 ? 1 : .72;
+      if (item.type === 'diamond') {
+        label = '哇！是钻石！'; strong = 1;
+        sparkleColors = ['#e2fdff', '#7cecff', '#ffffff'];
+      } else if (item.type === 'goldLarge') {
+        label = '哇！大金块！'; strong = 1;
+      } else if (item.type === 'bag' && value >= 520) {
+        label = '哇！发财啦！'; strong = 1;
+      } else if (item.type === 'bag') {
+        label = '哇！赚到了！';
+      } else {
+        label = '太棒了！';
+      }
+    } else {
+      if (item.type === 'rock') {
+        label = '哼！又是石头！'; strong = 1;
+      } else if (item.type === 'bag') {
+        label = '哼！不值钱！'; strong = .82;
+      } else {
+        label = '哼！才这么点！'; strong = .72;
+      }
+    }
+    minerFx.reaction = {
+      type: valuable ? 'delight' : 'angry', label, strong, kind: item.type, value,
+      elapsed: 0, duration: valuable ? 1.48 : (item.type === 'rock' ? 1.38 : 1.24),
+      bubbleSide: -floatSide, sparkleColors
+    };
+  }
+
   function refillVein() {
     veinCycle += 1;
     buildItems();
@@ -1853,6 +2343,15 @@
   }
 
   function updateEffects(dt) {
+    if (hook.state === 'pulling' && hook.grabbed) {
+      minerFx.pullTime += dt;
+    } else {
+      minerFx.pullTime = 0;
+    }
+    if (minerFx.reaction) {
+      minerFx.reaction.elapsed += dt;
+      if (minerFx.reaction.elapsed >= minerFx.reaction.duration) minerFx.reaction = null;
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life += dt;
@@ -2247,6 +2746,11 @@
         phase, levelIndex: levelIndex + 1, levelName: LEVELS[levelIndex].name, score, target, timeLeft,
         bankedScore, hookState: hook.state, angle: hook.angle, len: hook.len,
         grabbed: hook.grabbed ? hook.grabbed.type : null, goalMet: score >= target, veinCycle,
+        pullTime: minerFx.pullTime, effort: hook.grabbed ? hook.grabbed.effort : 0,
+        reaction: minerFx.reaction ? {
+          type: minerFx.reaction.type, label: minerFx.reaction.label,
+          strong: minerFx.reaction.strong, elapsed: minerFx.reaction.elapsed, duration: minerFx.reaction.duration
+        } : null,
         remainingItems: items.filter(i => !i.collected).length,
         items: items.filter(i => !i.collected).map(i => ({ type: i.type, x: i.x, y: i.y, r: i.r, value: i.value })),
         particles: particles.length, floaters: floaters.length, overlayText: overlay.textContent.replace(/\s+/g, ' ').trim(),
